@@ -9,7 +9,8 @@ from streamlit_folium import st_folium
 import plotly.express as px
 from src.cities import CITIES
 from src.data_fetcher import fetch_combined, save_to_database
-from src.iqair import get_city_data, parse_iqair_data
+from src.iqair import get_city_data, parse_iqair_data 
+from src.alerts import get_pm25_level, get_pm10_level, create_alert_message
 
 
 st.set_page_config(
@@ -108,6 +109,21 @@ with col2:
         st.metric("Luftdruck", f"{iqair.get('pressure', '–')} hPa")
     else:
         st.info("Keine IQAir-Daten geladen.")
+
+        # Alert-System
+st.subheader("⚠️ Luftqualitäts-Warnung")
+
+alert_text = create_alert_message(city, fig_pm25, avg_pm10)
+st.markdown(alert_text)
+
+# Détail
+col_a, col_b = st.columns(2)
+with col_a:
+    info25 = get_pm25_level(avg_pm25)
+    st.metric("PM2.5 Status", f"{info25['emoji']} {info25['level']}")
+with col_b:
+    info10 = get_pm10_level(avg_pm10)
+    st.metric("PM10 Status", f"{info10['emoji']} {info10['level']}")
 
 # ========== Graphiques ==========
 if not df.empty:
