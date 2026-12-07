@@ -15,7 +15,7 @@ from src.iqair import get_city_data, parse_iqair_data
 from src.alerts import get_pm25_level, get_pm10_level, create_alert_message
 
 
-# ==================== CONFIG ====================
+# ==================== PAGE CONFIG ====================
 st.set_page_config(
     page_title="Feinstaub-Monitoring Deutschland",
     page_icon="🌫️",
@@ -23,58 +23,85 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ==================== STYLE ====================
+
+# ==================== CUSTOM CSS ====================
 st.markdown("""
 <style>
+    /* Background */
     .stApp {
         background-color: #0B1120;
     }
+
+    /* Title */
     .main-title {
-        font-size: 2.2rem;
+        font-size: 2.1rem;
         font-weight: 700;
         color: #F8FAFC;
-        margin-bottom: 0.2rem;
+        margin-bottom: 0.15rem;
+        letter-spacing: -0.5px;
     }
     .subtitle {
         color: #94A3B8;
-        font-size: 1rem;
-        margin-bottom: 1.5rem;
+        font-size: 0.95rem;
+        margin-bottom: 1.8rem;
     }
+
+    /* Metrics */
     div[data-testid="stMetric"] {
         background: linear-gradient(145deg, #1E293B, #0F172A);
         border: 1px solid #334155;
-        border-radius: 14px;
-        padding: 16px 18px;
+        border-radius: 12px;
+        padding: 14px 16px;
     }
     div[data-testid="stMetricValue"] {
-        font-size: 1.5rem;
+        font-size: 1.45rem;
         color: #F1F5F9;
     }
     div[data-testid="stMetricLabel"] {
         color: #94A3B8;
+        font-size: 0.85rem;
     }
+
+    /* Alert Card */
     .alert-card {
-        padding: 1.1rem 1.3rem;
-        border-radius: 12px;
-        margin: 0.8rem 0 1.2rem 0;
-        font-size: 1.05rem;
-        border-left: 5px solid #fff;
+        padding: 1rem 1.25rem;
+        border-radius: 10px;
+        margin: 0.6rem 0 1.4rem 0;
+        font-size: 1.02rem;
+        border-left: 5px solid rgba(255,255,255,0.7);
+        line-height: 1.45;
     }
+
+    /* Sidebar */
     section[data-testid="stSidebar"] {
         background-color: #0F172A;
+        border-right: 1px solid #1E293B;
+    }
+
+    /* Reduce default spacing a bit */
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+    }
+
+    /* Footer */
+    .footer {
+        color: #64748B;
+        font-size: 0.85rem;
+        margin-top: 2rem;
     }
 </style>
 """, unsafe_allow_html=True)
 
 
 # ==================== HEADER ====================
-st.markdown('<p class="main-title">🌫️ Feinstaub-Monitoring Deutschland</p>', unsafe_allow_html=True)
+st.markdown('<p class="main-title">Feinstaub-Monitoring Deutschland</p>', unsafe_allow_html=True)
 st.markdown('<p class="subtitle">Interaktive Visualisierung von Feinstaub- und Wetterdaten</p>', unsafe_allow_html=True)
 
 
 # ==================== SIDEBAR ====================
 with st.sidebar:
-    st.header("⚙️ Einstellungen")
+    st.markdown("### Einstellungen")
 
     city = st.selectbox(
         "Stadt auswählen",
@@ -90,7 +117,7 @@ with st.sidebar:
 
     st.markdown("---")
 
-    if st.button("🔄 Daten aktualisieren", type="primary", width="stretch"):
+    if st.button("Daten aktualisieren", type="primary", width="stretch"):
         with st.spinner(f"Lade Daten für {city}..."):
             try:
                 df = fetch_combined(city)
@@ -98,7 +125,6 @@ with st.sidebar:
                 st.session_state["last_df"] = df
                 st.session_state["last_update"] = datetime.now()
 
-                # IQAir (optionnel)
                 try:
                     iqair_raw = get_city_data(city)
                     iqair = parse_iqair_data(iqair_raw, city) if iqair_raw else {}
@@ -108,20 +134,19 @@ with st.sidebar:
 
                 if not df.empty:
                     wetter_count = int(df["temperature"].notna().sum()) if "temperature" in df.columns else 0
-                    st.success(f"✅ {len(df)} Sensoren · {wetter_count} mit Wetterdaten")
+                    st.success(f"{len(df)} Sensoren · {wetter_count} mit Wetterdaten")
                 else:
-                    st.warning(f"⚠️ Keine Sensoren für {city} gefunden")
+                    st.warning(f"Keine Sensoren für {city} gefunden")
 
             except Exception as e:
                 st.error("Verbindungsfehler beim Laden der Daten.")
-                st.caption(f"Details: {type(e).__name__}: {e}")
+                st.caption(f"{type(e).__name__}: {e}")
 
-    # Affichage dernière mise à jour
     if "last_update" in st.session_state:
         st.caption(f"Letzte Aktualisierung: {st.session_state['last_update'].strftime('%H:%M:%S')}")
 
     st.markdown("---")
-    st.caption("**Datenquellen**")
+    st.markdown("**Datenquellen**")
     st.caption("• Sensor.Community")
     st.caption("• IQAir AirVisual")
 
@@ -134,18 +159,18 @@ avg_pm25 = df["pm25"].mean() if not df.empty and "pm25" in df.columns else None
 avg_pm10 = df["pm10"].mean() if not df.empty and "pm10" in df.columns else None
 
 
-# ==================== ALERT ====================
-st.subheader("⚠️ Luftqualitäts-Status")
+# ==================== ALERT STATUS ====================
+st.markdown("### Luftqualitäts-Status")
 
 if avg_pm25 is not None or avg_pm10 is not None:
     alert_text = create_alert_message(city, avg_pm25, avg_pm10)
     info25 = get_pm25_level(avg_pm25)
 
     color_map = {
-        "green": "#166534",
+        "green": "#14532D",
         "orange": "#9A3412",
-        "red": "#991B1B",
-        "purple": "#6B21A8",
+        "red": "#7F1D1D",
+        "purple": "#581C87",
         "gray": "#374151"
     }
     bg = color_map.get(info25.get("color", "gray"), "#374151")
@@ -166,14 +191,14 @@ else:
     st.info("Bitte zuerst auf **Daten aktualisieren** klicken.")
 
 
-# ==================== MAP + METRICS ====================
+# ==================== MAIN LAYOUT ====================
 st.markdown("---")
 
-col_left, col_map, col_right = st.columns([1, 2.2, 1])
+col_left, col_map, col_right = st.columns([1, 2.3, 1])
 
-# ----- GAUCHE : Sensor.Community -----
+# ---------- LEFT: Sensor.Community ----------
 with col_left:
-    st.subheader("📡 Sensor.Community")
+    st.markdown("#### Sensor.Community")
     if not df.empty:
         st.metric("Sensoren aktiv", len(df))
         wetter = int(df["temperature"].notna().sum()) if "temperature" in df.columns else 0
@@ -193,9 +218,9 @@ with col_left:
     else:
         st.info("Keine Daten geladen.")
 
-# ----- MILIEU : Carte -----
+# ---------- CENTER: Map ----------
 with col_map:
-    st.subheader(f"🗺️ Karte – {city}")
+    st.markdown(f"#### Karte – {city}")
     center = CITIES[city]["center"]
     m = folium.Map(location=center, zoom_start=12, tiles="OpenStreetMap")
 
@@ -221,19 +246,19 @@ with col_map:
             """
             folium.CircleMarker(
                 location=[row["lat"], row["lon"]],
-                radius=8,
+                radius=7,
                 color=color,
                 fill=True,
                 fill_color=color,
-                fill_opacity=0.8,
+                fill_opacity=0.85,
                 popup=folium.Popup(popup, max_width=230)
             ).add_to(m)
 
-    st_folium(m, width=None, height=460)
+    st_folium(m, width=None, height=480)
 
-# ----- DROITE : IQAir -----
+# ---------- RIGHT: IQAir ----------
 with col_right:
-    st.subheader("🌍 IQAir")
+    st.markdown("#### IQAir")
     if iqair:
         st.metric("AQI (US)", iqair.get("aqi_us", "–"))
         st.metric("Hauptpollutant", iqair.get("main_pollutant", "–"))
@@ -241,13 +266,13 @@ with col_right:
         st.metric("Luftfeuchtigkeit", f"{iqair.get('humidity', '–')} %")
         st.metric("Luftdruck", f"{iqair.get('pressure', '–')} hPa")
     else:
-        st.info("Keine IQAir-Daten.\n\n(API-Key fehlt oder Stadt nicht verfügbar)")
+        st.info("Keine IQAir-Daten verfügbar.")
 
 
 # ==================== CHARTS ====================
 if not df.empty:
     st.markdown("---")
-    st.subheader("📊 Diagramme")
+    st.markdown("### Diagramme")
 
     tab1, tab2, tab3 = st.tabs(["Verteilung PM", "Temperatur", "PM vs Temperatur"])
 
@@ -263,7 +288,12 @@ if not df.empty:
                     labels={"pm25": "PM2.5 (µg/m³)"},
                     color_discrete_sequence=["#3B82F6"]
                 )
-                fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+                fig.update_layout(
+                    template="plotly_dark",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    margin=dict(t=40, b=20)
+                )
                 st.plotly_chart(fig, width="stretch")
         with c2:
             if "pm10" in df.columns and df["pm10"].notna().any():
@@ -275,7 +305,12 @@ if not df.empty:
                     labels={"pm10": "PM10 (µg/m³)"},
                     color_discrete_sequence=["#F59E0B"]
                 )
-                fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+                fig.update_layout(
+                    template="plotly_dark",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    margin=dict(t=40, b=20)
+                )
                 st.plotly_chart(fig, width="stretch")
 
     with tab2:
@@ -288,7 +323,12 @@ if not df.empty:
                 labels={"temperature": "Temperatur (°C)"},
                 color_discrete_sequence=["#22C55E"]
             )
-            fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            fig.update_layout(
+                template="plotly_dark",
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                margin=dict(t=40, b=20)
+            )
             st.plotly_chart(fig, width="stretch")
         else:
             st.info("Keine Temperaturdaten verfügbar.")
@@ -306,7 +346,12 @@ if not df.empty:
                     trendline="ols",
                     color_discrete_sequence=["#EF4444"]
                 )
-                fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+                fig.update_layout(
+                    template="plotly_dark",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    margin=dict(t=40, b=20)
+                )
                 st.plotly_chart(fig, width="stretch")
             else:
                 st.info("Nicht genügend Daten für den Scatterplot.")
@@ -316,4 +361,7 @@ if not df.empty:
 
 # ==================== FOOTER ====================
 st.markdown("---")
-st.caption("Datenquellen: Sensor.Community + IQAir  |  Projekt: Feinstaub-Monitoring Deutschland")
+st.markdown(
+    '<p class="footer">Datenquellen: Sensor.Community + IQAir  ·  Feinstaub-Monitoring Deutschland</p>',
+    unsafe_allow_html=True
+)
