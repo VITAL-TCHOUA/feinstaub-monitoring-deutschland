@@ -6,4 +6,4 @@ folium
 streamlit-folium
 plotly
 tqdm
-statmodels
+statsmodels
