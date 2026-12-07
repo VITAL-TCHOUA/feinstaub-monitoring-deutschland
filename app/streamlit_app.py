@@ -7,6 +7,7 @@ import pandas as pd
 import folium
 from streamlit_folium import st_folium
 import plotly.express as px
+from datetime import datetime
 
 from src.cities import CITIES
 from src.data_fetcher import fetch_combined, save_to_database
@@ -78,7 +79,7 @@ with st.sidebar:
     city = st.selectbox(
         "Stadt auswählen",
         options=sorted(CITIES.keys()),
-        index=sorted(CITIES.keys()).index("Stuttgart")
+        index=sorted(CITIES.keys()).index("Stuttgart") if "Stuttgart" in CITIES else 0
     )
 
     pollutant = st.radio(
@@ -89,13 +90,15 @@ with st.sidebar:
 
     st.markdown("---")
 
-    if st.button("🔄 Daten aktualisieren", type="primary", use_container_width=True):
+    if st.button("🔄 Daten aktualisieren", type="primary", width="stretch"):
         with st.spinner(f"Lade Daten für {city}..."):
             try:
                 df = fetch_combined(city)
                 save_to_database(df)
                 st.session_state["last_df"] = df
+                st.session_state["last_update"] = datetime.now()
 
+                # IQAir (optionnel)
                 try:
                     iqair_raw = get_city_data(city)
                     iqair = parse_iqair_data(iqair_raw, city) if iqair_raw else {}
@@ -103,19 +106,22 @@ with st.sidebar:
                     iqair = {}
                 st.session_state["iqair"] = iqair
 
-                if not df.empty and "temperature" in df.columns:
-                    st.success(f"✅ {len(df)} Sensoren · {int(df['temperature'].notna().sum())} mit Wetterdaten")
-                elif not df.empty:
-                    st.success(f"✅ {len(df)} Sensoren geladen")
+                if not df.empty:
+                    wetter_count = int(df["temperature"].notna().sum()) if "temperature" in df.columns else 0
+                    st.success(f"✅ {len(df)} Sensoren · {wetter_count} mit Wetterdaten")
                 else:
                     st.warning(f"⚠️ Keine Sensoren für {city} gefunden")
 
             except Exception as e:
-                st.error("Verbindungsfehler beim Laden der Daten. Bitte erneut versuchen.")
-                st.caption(f"Details: {type(e).__name__}")
+                st.error("Verbindungsfehler beim Laden der Daten.")
+                st.caption(f"Details: {type(e).__name__}: {e}")
+
+    # Affichage dernière mise à jour
+    if "last_update" in st.session_state:
+        st.caption(f"Letzte Aktualisierung: {st.session_state['last_update'].strftime('%H:%M:%S')}")
 
     st.markdown("---")
-    st.caption("Datenquellen")
+    st.caption("**Datenquellen**")
     st.caption("• Sensor.Community")
     st.caption("• IQAir AirVisual")
 
@@ -142,7 +148,7 @@ if avg_pm25 is not None or avg_pm10 is not None:
         "purple": "#6B21A8",
         "gray": "#374151"
     }
-    bg = color_map.get(info25["color"], "#374151")
+    bg = color_map.get(info25.get("color", "gray"), "#374151")
 
     st.markdown(
         f'<div class="alert-card" style="background-color:{bg};">{alert_text}</div>',
@@ -152,10 +158,10 @@ if avg_pm25 is not None or avg_pm10 is not None:
     c1, c2 = st.columns(2)
     with c1:
         info = get_pm25_level(avg_pm25)
-        st.metric("PM2.5 Status", f"{info['emoji']} {info['level']}")
+        st.metric("PM2.5 Status", f"{info.get('emoji', '')} {info.get('level', '–')}")
     with c2:
         info = get_pm10_level(avg_pm10)
-        st.metric("PM10 Status", f"{info['emoji']} {info['level']}")
+        st.metric("PM10 Status", f"{info.get('emoji', '')} {info.get('level', '–')}")
 else:
     st.info("Bitte zuerst auf **Daten aktualisieren** klicken.")
 
@@ -195,7 +201,7 @@ with col_map:
 
     if not df.empty:
         for _, row in df.iterrows():
-            value = row["pm25"] if pollutant == "PM2.5" else row["pm10"]
+            value = row.get("pm25") if pollutant == "PM2.5" else row.get("pm10")
             if pd.isna(value):
                 continue
 
@@ -207,7 +213,7 @@ with col_map:
                 color = "#EF4444"
 
             popup = f"""
-            <b>Sensor {row['sensor_id']}</b><br>
+            <b>Sensor {row.get('sensor_id', '–')}</b><br>
             PM2.5: {row.get('pm25', '–')}<br>
             PM10: {row.get('pm10', '–')}<br>
             Temp: {row.get('temperature', '–')} °C<br>
@@ -235,7 +241,7 @@ with col_right:
         st.metric("Luftfeuchtigkeit", f"{iqair.get('humidity', '–')} %")
         st.metric("Luftdruck", f"{iqair.get('pressure', '–')} hPa")
     else:
-        st.info("Keine IQAir-Daten.")
+        st.info("Keine IQAir-Daten.\n\n(API-Key fehlt oder Stadt nicht verfügbar)")
 
 
 # ==================== CHARTS ====================
@@ -258,7 +264,7 @@ if not df.empty:
                     color_discrete_sequence=["#3B82F6"]
                 )
                 fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
         with c2:
             if "pm10" in df.columns and df["pm10"].notna().any():
                 fig = px.histogram(
@@ -270,7 +276,7 @@ if not df.empty:
                     color_discrete_sequence=["#F59E0B"]
                 )
                 fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
 
     with tab2:
         if "temperature" in df.columns and df["temperature"].notna().any():
@@ -283,7 +289,7 @@ if not df.empty:
                 color_discrete_sequence=["#22C55E"]
             )
             fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
         else:
             st.info("Keine Temperaturdaten verfügbar.")
 
@@ -301,9 +307,9 @@ if not df.empty:
                     color_discrete_sequence=["#EF4444"]
                 )
                 fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
             else:
-                st.info("Nicht genügend Daten.")
+                st.info("Nicht genügend Daten für den Scatterplot.")
         else:
             st.info("Nicht genügend Daten.")
 
