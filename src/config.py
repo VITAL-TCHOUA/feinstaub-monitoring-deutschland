@@ -2,7 +2,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 import os
 
-# Lade Umgebungsvariablen aus .env
+# Lade Umgebungsvariablen aus .env (pour le développement local)
 load_dotenv()
 
 # Pfade
@@ -11,8 +11,24 @@ DATA_DIR = BASE_DIR / "data"
 RAW_DIR = DATA_DIR / "raw"
 DB_PATH = DATA_DIR / "feinstaub.db"
 
+# ======================
 # API Keys
-IQAIR_API_KEY = os.getenv("IQAIR_API_KEY")
+# ======================
+def get_iqair_key():
+    """Récupère la clé IQAir de façon robuste (local + Streamlit Cloud)."""
+    # 1. Essayer Streamlit Secrets
+    try:
+        import streamlit as st
+        if "IQAIR_API_KEY" in st.secrets:
+            return st.secrets["IQAIR_API_KEY"]
+    except Exception:
+        pass
+
+    # 2. Sinon prendre depuis .env / variables d'environnement
+    return os.getenv("IQAIR_API_KEY")
+
+
+IQAIR_API_KEY = get_iqair_key()
 
 # Debug
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
