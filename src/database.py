@@ -23,7 +23,7 @@ def init_db():
     )
     """)
 
-    # Tabelle für Messungen
+    # Tabelle für Messungen (detailliert)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS measurements (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -39,10 +39,26 @@ def init_db():
     )
     """)
 
-    # Indizes für bessere Performance
+    # NEUE Tabelle : Snapshots par ville (pour l'historique)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS city_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        city TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        avg_pm25 REAL,
+        avg_pm10 REAL,
+        avg_temperature REAL,
+        avg_humidity REAL,
+        sensor_count INTEGER,
+        sensors_with_weather INTEGER
+    )
+    """)
+
+    # Indizes
     cur.execute("CREATE INDEX IF NOT EXISTS idx_meas_sensor_time ON measurements(sensor_id, timestamp)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_meas_time ON measurements(timestamp)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_sensors_city ON sensors(city)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_snapshots_city_time ON city_snapshots(city, fetched_at)")
 
     conn.commit()
     conn.close()

@@ -1,5 +1,8 @@
 import requests
 import pandas as pd
+from datetime import datetime
+from math import radians, cos, sin, asin, sqrt
+
 from src.config import SENSOR_COMMUNITY_REALTIME_URL, SENSOR_COMMUNITY_TEMP_URL
 from src.cities import CITIES
 from src.database import init_db, get_connection
@@ -117,9 +120,6 @@ def fetch_combined(city_name: str) -> pd.DataFrame:
         print("Keine Wetterdaten gefunden – nur Feinstaub wird zurückgegeben.")
         return df_dust
 
-    # Einfache Assoziation: nächster Wettersensor für jeden Feinstaubsensor
-    from math import radians, cos, sin, asin, sqrt
-
     def haversine(lat1, lon1, lat2, lon2):
         R = 6371000  # Meter
         dlat = radians(lat2 - lat1)
@@ -161,7 +161,7 @@ def fetch_combined(city_name: str) -> pd.DataFrame:
 
 
 def save_to_database(df: pd.DataFrame):
-    """Speichert Sensoren und Messungen in der Datenbank."""
+    """Speichert Sensoren, Messungen und einen Stadt-Snapshot in der Datenbank."""
     if df.empty:
         print("Keine Daten zum Speichern.")
         return
@@ -169,13 +169,60 @@ def save_to_database(df: pd.DataFrame):
     init_db()
     conn = get_connection()
 
+    # 1. Sensoren aktualisieren
     sensors = df[["sensor_id", "location_id", "city", "lat", "lon",
                   "altitude", "sensor_type", "country"]].drop_duplicates("sensor_id")
     sensors.to_sql("sensors", conn, if_exists="replace", index=False)
 
+    # 2. Messungen anhängen
     measurements = df[["sensor_id", "timestamp", "pm10", "pm25",
                        "temperature", "humidity", "pressure", "source"]].copy()
     measurements.to_sql("measurements", conn, if_exists="append", index=False)
 
+    # 3. Snapshot de la ville (pour l'historique)
+    city = df["city"].iloc[0]
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    avg_pm25 = float(df["pm25"].mean()) if "pm25" in df.columns and df["pm25"].notna().any() else None
+    avg_pm10 = float(df["pm10"].mean()) if "pm10" in df.columns and df["pm10"].notna().any() else None
+    avg_temp = float(df["temperature"].mean()) if "temperature" in df.columns and df["temperature"].notna().any() else None
+    avg_hum = float(df["humidity"].mean()) if "humidity" in df.columns and df["humidity"].notna().any() else None
+    sensor_count = len(df)
+    sensors_with_weather = int(df["temperature"].notna().sum()) if "temperature" in df.columns else 0
+
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO city_snapshots 
+        (city, fetched_at, avg_pm25, avg_pm10, avg_temperature, avg_humidity, sensor_count, sensors_with_weather)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (city, now, avg_pm25, avg_pm10, avg_temp, avg_hum, sensor_count, sensors_with_weather))
+
+    conn.commit()
     conn.close()
-    print("Daten erfolgreich in der Datenbank gespeichert.")
+    print("Daten und Snapshot erfolgreich in der Datenbank gespeichert.")
+
+
+def get_city_history(city_name: str, hours: int = 24) -> pd.DataFrame:
+    """
+    Récupère l'historique des moyennes d'une ville.
+    
+    hours = 24  → dernières 24 heures
+    hours = 168 → 7 jours
+    """
+    init_db()
+    conn = get_connection()
+
+    query = """
+        SELECT fetched_at, avg_pm25, avg_pm10, avg_temperature, avg_humidity, sensor_count
+        FROM city_snapshots
+        WHERE city = ?
+          AND fetched_at >= datetime('now', ?)
+        ORDER BY fetched_at ASC
+    """
+    df = pd.read_sql_query(query, conn, params=(city_name, f"-{hours} hours"))
+    conn.close()
+
+    if not df.empty:
+        df["fetched_at"] = pd.to_datetime(df["fetched_at"])
+
+    return df
